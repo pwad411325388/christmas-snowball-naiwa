@@ -899,6 +899,7 @@ var drawNaiwa = (() => {
           paint(sc,phase/14,pose,opts,true);
           sc.restore()
         }
+        if(!ctx.imageSmoothingEnabled)ctx.imageSmoothingEnabled=true;
         ctx.drawImage(sprite.image,sprite.x,sprite.y,124,162,-h*62/152,-h*81/152,h*124/152,h*162/152)
       }else{
         ctx.scale(h/200,h/200);ctx.translate(0,-100);
@@ -1552,6 +1553,7 @@ var sprite = (() => {
     const image=bake(kind,id,r),h=1.28*r;
     if(kind==='treat'&&!spin){ctx.drawImage(image,x-h,y-h,h*2,h*2);return}
     ctx.save();ctx.translate(x,y);
+    if(kind!=='treat'&&!ctx.imageSmoothingEnabled)ctx.imageSmoothingEnabled=true;
     if(kind==='ball'){
       const a=Math.sin(t*3);
       ctx.rotate(Math.sin(spin)*.12+a*.033);
@@ -2213,7 +2215,15 @@ class View{
   if(g.ice>.002){
    c.save();c.beginPath();c.rect(-44,-90,728,1132);c.rect(z.l,z.t,z.r-z.l,z.b-z.t);c.clip('evenodd');c.fillStyle='#91d9ff44';c.fillRect(-44,-90,728,1132);
    c.translate(320,475);c.rotate(.37*t);c.lineCap='round';
-   for(let i=0;i<68;i++)ring(c,0,0,180+i*5.6,i%4+1,'#efffff77',i*.8,i*.8+.32);
+   if(!this.wind){
+    this.wind=Array.from({length:4},()=>new Path2D());
+    for(let i=0;i<68;i++){
+     const r=180+i*5.6,a=i*.8,line=this.wind[i%4];
+     line.moveTo(r*Math.cos(a),r*Math.sin(a));line.arc(0,0,r,a,a+.32)
+    }
+   }
+   c.strokeStyle='#efffff77';
+   for(let i=0;i<4;i++){c.lineWidth=i+1;c.stroke(this.wind[i])}
    c.restore()
   }
   c.save();let hot=g.aurora||g.ice>.012;
@@ -2445,13 +2455,18 @@ class View{
   this.cx=clamp(this.cx+(cx-this.cx)*follow,p.x-w*.72,p.x+w*.72);this.cy=clamp(this.cy+(cy-this.cy)*follow,p.y-h*.62,p.y+h*.67);
   let j=this.kick;
   this.kick*=Math.exp(-dt*18);this.punch*=Math.exp(-dt*16);this.flash=Math.max(0,this.flash-dt);
-  c.fillStyle='#081432';c.fillRect(0,0,W,H);
   c.save();c.translate(W/2+(Math.random()-.5)*j,H/2+(Math.random()-.5)*j);c.scale(z,z);c.translate(-this.cx,-this.cy);
   if(!this.bg){
    let bg=c.createRadialGradient(320,475,0,320,475,678);
    bg.addColorStop(0,'#162447');bg.addColorStop(1,'#0b132b');this.bg=bg
   }
-  c.fillStyle=this.bg;c.fillRect(-190,-470,1010,2050);
+  c.fillStyle=this.bg;
+  // The WebP rink is opaque. Only its uncovered margins need sky paint.
+  if(!scene.naturalWidth)c.fillRect(-220,-620,1080,2200);
+  else{
+   c.fillRect(-220,-620,1080,530);c.fillRect(-220,1040,1080,540);
+   c.fillRect(-220,-90,177,1130);c.fillRect(683,-90,177,1130)
+  }
   this.ground(c,g,t);this.items(c,g,t);this.hazards(c,g,t);this.player(c,g,t,dt);this.fx(c,g,dt);c.restore();
   this.weather(t);this.locator(c,g,t,z);
   if(g.t-this.taunt<2.5&&!g.party)drawNaiwa(c,64,H-148,122,g.t-this.taunt,'taunt',{flip:true});
@@ -2497,7 +2512,11 @@ function colorize(){
 let quality=2.35,loadTime=0,slowTime=0;
 function sizeWorld(){
  dpr=Math.min(quality,window.devicePixelRatio||1)*scale;
- world.width=Math.round(W*dpr);world.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)
+ world.width=Math.round(W*dpr);world.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+ // Keep the UI and characters smooth. Skip repeated filtering of the
+ // scenery and particles only after sustained slow frames at both scales.
+ ctx.imageSmoothingEnabled=quality>1;
+ world.style.imageRendering=quality===1&&Number.isInteger(window.devicePixelRatio)?'pixelated':'auto'
 }
 function resize(){
  let h=$('safe').clientHeight,w=Math.min($('safe').clientWidth,h*9/16);
