@@ -1,0 +1,10 @@
+# This directory builds one self-contained release.
+*
+!.gitignore
+!index.html
+assets/
+src/
+*.mp4
+*.mp3
+*.png
+*.webp
